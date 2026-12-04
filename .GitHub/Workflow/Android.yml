@@ -1,0 +1,47 @@
+name: AB Cricket 3D Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: |
+          npm install
+          npm install @capacitor/android@^8.0.0
+
+      - name: Prepare Web Files
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Create Android Project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: AB-Cricket-3D-AAB
+          path: android/app/build/outputs/bundle/release/*.aab
