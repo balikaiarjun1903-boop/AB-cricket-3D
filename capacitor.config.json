@@ -1,0 +1,7 @@
+
+{
+  "appId": "com.abcricket.game",
+  "appName": "AB Cricket 3D",
+  "webDir": ".",
+  "bundledWebRuntime": false
+}
