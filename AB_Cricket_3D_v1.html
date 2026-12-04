@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AB Cricket 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071321;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
+#game{position:fixed;inset:0}canvas{display:block}
+.panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(4,14,28,.94),rgba(6,44,48,.88));padding:18px}
+.card{width:min(520px,100%);max-height:94vh;overflow:auto;background:rgba(10,25,42,.94);border:1px solid #2a6670;border-radius:22px;padding:24px;box-shadow:0 18px 60px #0009}
+.logo{font-size:clamp(30px,8vw,48px);font-weight:900;letter-spacing:2px;color:#f7c84b;text-align:center;text-shadow:0 3px 20px #e99b1b55}
+.sub{text-align:center;color:#b7cbd5;margin:7px 0 22px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,select{border:0;border-radius:12px;padding:13px 12px;font-weight:700;font-size:15px;color:#fff;background:#176b70;cursor:pointer}
+button:active{transform:scale(.97)}button.secondary{background:#24394f}button.gold{background:#bd8420;color:#101820}
+label{display:block;color:#b8cbd5;font-size:13px;margin:12px 0 5px}select{width:100%;background:#1d3449}
+#hud{position:absolute;top:12px;left:12px;right:12px;display:none;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.scorebox{background:#071321dd;border:1px solid #ffffff33;border-radius:12px;padding:10px 13px;font-weight:700;line-height:1.5}
+#message{position:absolute;top:22%;left:50%;transform:translateX(-50%);font-size:clamp(20px,5vw,34px);font-weight:900;text-shadow:0 3px 10px #000;text-align:center;pointer-events:none;white-space:nowrap}
+#controls{position:absolute;bottom:18px;left:0;right:0;display:none;justify-content:space-between;align-items:end;padding:0 18px;gap:12px}
+.control{width:clamp(76px,22vw,112px);height:clamp(76px,22vw,112px);border-radius:50%;background:#e4a72c;color:#15202a;border:4px solid #fff8;font-size:15px;box-shadow:0 5px 20px #0008}
+.control.blue{background:#237eaa;color:white}.control.green{background:#239b67;color:white}
+#hint{position:absolute;bottom:132px;left:0;right:0;text-align:center;color:#fff;background:#07132199;padding:8px;font-size:13px;display:none}
+#pause{position:absolute;top:12px;right:12px;display:none;pointer-events:auto}
+.small{font-size:12px;color:#9fb4c3;text-align:center;margin-top:16px}
+@media(max-width:420px){.card{padding:18px}.grid{gap:8px}button{font-size:13px;padding:12px 8px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="scorebox"><div id="teams">AB XI vs TIGERS XI</div><div id="score">0/0</div><div id="overs">0.0 overs</div></div>
+ <div class="scorebox" id="target">T20 • 1st Innings</div>
+</div>
+<button id="pause" class="secondary" onclick="pauseGame()">Ⅱ</button>
+<div id="message"></div>
+<div id="hint">Watch the ball • Tap SHOT when it reaches the hitting zone</div>
+<div id="controls">
+ <button class="control blue" onclick="playShot('DEFENCE')">DEFEND</button>
+ <button class="control" onclick="playShot('SHOT')">SHOT</button>
+ <button class="control green" onclick="playShot('POWER')">POWER</button>
+</div>
+<div class="panel" id="menu">
+ <div class="card">
+  <div class="logo">AB CRICKET 3D</div>
+  <div class="sub">YOUR GAME • YOUR TEAM • YOUR STADIUM</div>
+  <label>Choose Match Mode</label>
+  <select id="mode"><option>T20 Match</option><option>ODI Match</option><option>Test Match</option><option>Practice Nets</option><option>Quick Tournament</option><option>Career Mode (Preview)</option></select>
+  <label>Your Team</label>
+  <select id="team"><option>AB Warriors</option><option>Kolhapur Kings</option><option>Deccan Strikers</option><option>Western Riders</option></select>
+  <label>Opponent</label>
+  <select id="opponent"><option>Coastal Tigers</option><option>Metro Challengers</option><option>Royal Falcons</option><option>Desert Lions</option></select>
+  <label>Stadium</label>
+  <select id="stadium"><option>Kolhapur Cricket Arena</option><option>Coastal Night Stadium</option><option>Royal Green Park</option></select>
+  <div class="grid" style="margin-top:18px">
+   <button class="gold" onclick="startMatch()">▶ PLAY MATCH</button>
+   <button class="secondary" onclick="showHelp()">HOW TO PLAY</button>
+  </div>
+  <div class="small">Prototype v1.0 • Original fictional teams and players</div>
+ </div>
+</div>
+<div class="panel" id="help" style="display:none">
+ <div class="card"><div class="logo" style="font-size:30px">HOW TO PLAY</div>
+ <p>1. Press PLAY MATCH to enter the 3D ground.</p><p>2. Wait for the bowler to deliver the ball.</p><p>3. Tap SHOT when the ball reaches the batsman.</p><p>4. DEFEND is safer; POWER can score big but is harder to time.</p><p>5. Score runs, hit boundaries and avoid getting out.</p>
+ <button class="gold" style="width:100%;margin-top:12px" onclick="hideHelp()">GOT IT</button></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+let scene,camera,renderer,ball,batsman,bat, bowler, ballActive=false,ballT=0,score=0,wickets=0,balls=0,limit=20,paused=false,modeName='T20 Match',lastShot=false;
+const $=id=>document.getElementById(id);
+function init3D(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x87bde0);scene.fog=new THREE.Fog(0x87bde0,45,130);
+ camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.1,300);camera.position.set(0,8,19);camera.lookAt(0,1,0);
+ renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;$('game').appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xd9edff,0x35552c,2));
+ const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-10,22,12);sun.castShadow=true;scene.add(sun);
+ const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+ const grass=mat(0x237d3b),pitchMat=mat(0xc9ad79),white=mat(0xffffff),blue=mat(0x173eaa),skin=mat(0xb8794e),dark=mat(0x20252c),wood=mat(0x9a5a25);
+ let ground=new THREE.Mesh(new THREE.CylinderGeometry(48,48,1,64),grass);ground.position.y=-.6;ground.receiveShadow=true;scene.add(ground);
+ let inner=new THREE.Mesh(new THREE.CircleGeometry(35,64),mat(0x2c9148));inner.rotation.x=-Math.PI/2;inner.position.y=-.08;scene.add(inner);
+ let pitch=new THREE.Mesh(new THREE.BoxGeometry(5,0.16,25),pitchMat);pitch.position.set(0,.05,0);pitch.receiveShadow=true;scene.add(pitch);
+ for(let z of [-10,10]){for(let x of [-.55,0,.55]){let stump=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1.25,8),white);stump.position.set(x,.7,z);scene.add(stump)}}
+ for(let z of [-9,9]){let line=new THREE.Mesh(new THREE.BoxGeometry(5,.025,.12),white);line.position.set(0,.15,z);scene.add(line)}
+ // boundary rope
+ let ring=new THREE.Mesh(new THREE.TorusGeometry(34,.12,8,120),mat(0xf5f0d8));ring.rotation.x=Math.PI/2;ring.position.y=.05;scene.add(ring);
+ // stands
+ for(let i=0;i<22;i++){let a=i/22*Math.PI*2;let stand=new THREE.Mesh(new THREE.BoxGeometry(8,4,3),mat(i%2?0x35516b:0x263c55));stand.position.set(Math.sin(a)*39,1.3,Math.cos(a)*39);stand.lookAt(0,1,0);scene.add(stand);
+  for(let j=0;j<5;j++){let crowd=new THREE.Mesh(new THREE.BoxGeometry(7,.18,.2),mat([0xe2b43b,0xdddddd,0x2877a8][j%3]));crowd.position.set(Math.sin(a)*37,2+j*.42,Math.cos(a)*37);crowd.lookAt(0,2,0);scene.add(crowd)}}
+ // floodlights
+ for(let x of [-27,27])for(let z of [-23,23]){let pole=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,15,8),dark);pole.position.set(x,7,z);scene.add(pole);let lamp=new THREE.Mesh(new THREE.BoxGeometry(3,.6,.7),white);lamp.position.set(x,14.5,z);scene.add(lamp)}
+ batsman=makePlayer(0,0,7,blue);bowler=makePlayer(0,0,-8,mat(0xb52e38));
+ batsman.rotation.y=Math.PI;bowler.rotation.y=0;
+ bat=new THREE.Group();let blade=new THREE.Mesh(new THREE.BoxGeometry(.22,.12,2.1),wood);blade.position.z=-.8;bat.add(blade);let handle=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.7,8),dark);handle.rotation.x=Math.PI/2;handle.position.z=.55;bat.add(handle);bat.position.set(.7,1.5,7.2);scene.add(bat);
+ ball=new THREE.Mesh(new THREE.SphereGeometry(.18,18,18),mat(0xc51e2c,.35));ball.castShadow=true;scene.add(ball);ball.visible=false;
+ // simple pavilion
+ let pavilion=new THREE.Mesh(new THREE.BoxGeometry(13,5,4),mat(0xdee4e7));pavilion.position.set(0,2.2,-39);scene.add(pavilion);
+ let roof=new THREE.Mesh(new THREE.ConeGeometry(10,3,4),mat(0x183d59));roof.position.set(0,6,-39);roof.rotation.y=Math.PI/4;scene.add(roof);
+ window.addEventListener('resize',resize);animate();
+}
+function makePlayer(x,y,z,shirt){
+ let g=new THREE.Group();let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,5,10),shirt);torso.position.y=1.65;g.add(torso);
+ let head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,16),skinMat());head.position.y=2.55;g.add(head);
+ let helmet=new THREE.Mesh(new THREE.SphereGeometry(.36,16,12,0,Math.PI*2,0,Math.PI/2),matColor(0x172a48));helmet.position.y=2.75;g.add(helmet);
+ for(let s of [-1,1]){let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.65,4,8),shirt);arm.position.set(s*.58,1.75,0);arm.rotation.z=s*.25;g.add(arm);
+ let leg=new THREE.Mesh(new THREE.CapsuleGeometry(.17,.8,4,8),matColor(0x202b39));leg.position.set(s*.22,.55,0);g.add(leg)}
+ g.position.set(x,y,z);scene.add(g);return g;
+}
+function skinMat(){return new THREE.MeshStandardMaterial({color:0xb8794e})}function matColor(c){return new THREE.MeshStandardMaterial({color:c})}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function animate(){requestAnimationFrame(animate);if(ballActive&&!paused){ballT+=.014;let t=Math.min(ballT,1);ball.position.set(Math.sin(t*3)*.25,1.1+Math.sin(t*Math.PI)*1.7, -8+15*t);if(t>=1){ballActive=false;ball.visible=false;if(!lastShot){balls++;$('message').textContent='DOT BALL';updateScore()}else{lastShot=false}setTimeout(deliver,800)}}renderer.render(scene,camera)}
+function deliver(){if(paused||$('menu').style.display!=='none')return;ballT=0;ballActive=true;ball.visible=true;ball.position.set(0,1,-8);$('message').textContent='';}
+function startMatch(){
+ modeName=$('mode').value;limit=modeName==='ODI Match'?50:modeName==='Test Match'?90:modeName==='Practice Nets'?999:20;
+ score=0;wickets=0;balls=0;paused=false;lastShot=false;
+ $('teams').textContent=$('team').value+' vs '+$('opponent').value;
+ $('target').textContent=modeName+' • 1st Innings';
+ $('menu').style.display='none';$('help').style.display='none';$('hud').style.display='flex';$('controls').style.display='flex';$('hint').style.display='block';$('pause').style.display='block';
+ updateScore();deliver();
+}
+function updateScore(){$('score').textContent=score+'/'+wickets;$('overs').textContent=Math.floor(balls/6)+'.'+(balls%6)+' overs';if(wickets>=10||balls>=limit*6){ballActive=false;$('controls').style.display='none';$('message').textContent='INNINGS COMPLETE • '+score+'/'+wickets+'  ';setTimeout(()=>$('menu').style.display='flex',2800)}}
+function playShot(type){if(!ballActive||paused)return;let timing=1-Math.abs(ballT-.82)*2.8;let good=timing>.72;let runs=0;
+ if(type==='DEFENCE'){runs=good?1:0}else if(type==='SHOT'){runs=good?(Math.random()>.48?4:2):(Math.random()>.55?1:0)}else{runs=good?(Math.random()>.48?6:4):(Math.random()>.55?0:1)}
+ ballActive=false;ball.visible=false;lastShot=true;balls++;
+ if(!good&&type==='POWER'&&Math.random()>.5){wickets++;$('message').textContent='BOWLED!'}else{$('message').textContent=good?(runs===6?'SIX!':runs===4?'FOUR!':runs+' RUN(S)'):'MISTIMED • '+runs+' RUN(S)';score+=runs}
+ batsman.rotation.y+=.25;bat.rotation.x=-.9;setTimeout(()=>{bat.rotation.x=0;batsman.rotation.y=Math.PI},350);updateScore();if(wickets<10&&balls<limit*6)setTimeout(deliver,950);
+}
+function pauseGame(){paused=!paused;$('message').textContent=paused?'PAUSED':'';$('pause').textContent=paused?'▶':'Ⅱ';if(!paused&&!ballActive)setTimeout(deliver,500)}
+function showHelp(){$('help').style.display='flex'}function hideHelp(){$('help').style.display='none'}
+init3D();
+</script>
+</body>
+</html>
